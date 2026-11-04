@@ -47,7 +47,6 @@ job "async-listener" {
       config {
         image = "${artifact.image}:${artifact.tag}"
         ports = ["http"]
-        extra_hosts = ["in.api.preprod.henix.asipsante.fr:172.16.0.6"]
       }
       template {
         data = <<EOF
@@ -59,10 +58,25 @@ spring.rabbitmq.username={{ with secret "psc-ecosystem/${nomad_namespace}/rabbit
 spring.rabbitmq.password={{ .Data.data.password }}{{ end }}
 spring.rabbitmq.listener.simple.default-requeue-rejected=false
 in.amar.url={{ with secret "psc-ecosystem/${nomad_namespace}/amar" }}{{ .Data.data.amar_api_url }}{{ end }}
+in.amar.api.key={{ with secret "psc-ecosystem/${nomad_namespace}/amar" }}{{ .Data.data.ans_api_key }}{{ end }}
 {{ range service "${nomad_namespace}-psc-api-maj-v2" }}psc.api.url=http://{{ .Address }}:{{ .Port }}/psc-api-maj/api{{ end }}
 amar.production.ready={{ with secret "psc-ecosystem/${nomad_namespace}/amar" }}{{ .Data.data.send_to_amar }}{{ end }}
+amar.cert.path=/secrets/amar-cert.pem
+amar.key.path=/secrets/amar-key.pem
 EOF
         destination = "secrets/application.properties"
+      }
+      template {
+        data = <<EOH
+{{ with secret "psc-ecosystem/${nomad_namespace}/amar" }}{{ .Data.data.amar_client_certificate }}{{ end }}
+EOH
+        destination = "secrets/amar-cert.pem"
+      }
+      template {
+        data = <<EOH
+{{ with secret "psc-ecosystem/${nomad_namespace}/amar" }}{{ .Data.data.amar_client_private_key }}{{ end }}
+EOH
+        destination = "secrets/amar-key.pem"
       }
       resources {
         cpu = 100
