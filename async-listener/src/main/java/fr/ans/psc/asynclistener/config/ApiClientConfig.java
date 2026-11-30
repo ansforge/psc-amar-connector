@@ -45,6 +45,24 @@ public class ApiClientConfig {
 	@Value("${in.amar.api.key:}")
 	private String amarApiKey;
 
+	// Rejeu des 429/503 AMAR (backoff exponentiel, Retry-After respecté).
+	// Défauts : 1 s, 2 s, 4 s, 8 s, 16 s, 30 s… soit ~1 min 30 d'attente max avant DLQ.
+	@Value("${amar.retry.max-attempts:7}")
+	private int amarRetryMaxAttempts;
+
+	@Value("${amar.retry.initial-delay-ms:1000}")
+	private long amarRetryInitialDelayMs;
+
+	@Value("${amar.retry.multiplier:2.0}")
+	private double amarRetryMultiplier;
+
+	@Value("${amar.retry.max-delay-ms:30000}")
+	private long amarRetryMaxDelayMs;
+
+	// Délai minimal entre deux appels AMAR, tous consumers confondus (0 = pas de lissage).
+	@Value("${amar.min-interval-ms:0}")
+	private long amarMinIntervalMs;
+
 	private final AmarMtlsSslContextFactory amarMtlsSslContextFactory;
 
 	public ApiClientConfig(AmarMtlsSslContextFactory amarMtlsSslContextFactory) {
@@ -91,6 +109,9 @@ public class ApiClientConfig {
 		DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
 		uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
 		restTemplate.setUriTemplateHandler(uriBuilderFactory);
+		// Dernier intercepteur de la chaîne : chaque rejeu repart vers le serveur.
+		restTemplate.getInterceptors().add(new AmarRetryInterceptor(amarRetryMaxAttempts,
+				amarRetryInitialDelayMs, amarRetryMultiplier, amarRetryMaxDelayMs, amarMinIntervalMs));
 
 		fr.ans.psc.amar.v2.ApiClient client = new fr.ans.psc.amar.v2.ApiClient(restTemplate);
 		client.setBasePath(amarApiUrl);
